@@ -68,7 +68,8 @@ static inline uint16_t bswap16(uint16_t v) {
 }
 
 static void tft_cmd(uint8_t cmd) {
-    gpio_set_level(CS_PIN_TFT_DC, 0);
+    const board_pins_t *bp = board_get_pins();
+    gpio_set_level(bp->tft_dc, 0);
     spi_transaction_t t = {
         .length = 8,
         .tx_buffer = &cmd,
@@ -78,7 +79,8 @@ static void tft_cmd(uint8_t cmd) {
 
 static void tft_data(const void *data, size_t len) {
     if (len == 0) return;
-    gpio_set_level(CS_PIN_TFT_DC, 1);
+    const board_pins_t *bp = board_get_pins();
+    gpio_set_level(bp->tft_dc, 1);
     spi_transaction_t t = {
         .length = len * 8,
         .tx_buffer = data,
@@ -91,13 +93,15 @@ static void tft_data_u8(uint8_t val) {
 }
 
 void tft_set_backlight(bool on) {
-    /* Clockstar 2.0 Rev2 backlight is active-LOW */
-    gpio_set_level(CS_PIN_TFT_BL, on ? 0 : 1);
+    const board_pins_t *bp = board_get_pins();
+    /* Clockstar 2.0 & Artemis backlight is active-LOW */
+    gpio_set_level(bp->tft_bl, on ? 0 : 1);
 }
 
 esp_err_t tft_init(void) {
+    const board_pins_t *bp = board_get_pins();
     gpio_config_t io = {
-        .pin_bit_mask = (1ULL << CS_PIN_TFT_DC) | (1ULL << CS_PIN_TFT_RST) | (1ULL << CS_PIN_TFT_BL),
+        .pin_bit_mask = (1ULL << bp->tft_dc) | (1ULL << bp->tft_rst) | (1ULL << bp->tft_bl),
         .mode = GPIO_MODE_OUTPUT,
         .pull_up_en = GPIO_PULLUP_DISABLE,
         .pull_down_en = GPIO_PULLDOWN_DISABLE,
@@ -109,9 +113,9 @@ esp_err_t tft_init(void) {
     tft_set_backlight(false);
 
     spi_bus_config_t buscfg = {
-        .mosi_io_num = CS_PIN_TFT_MOSI,
+        .mosi_io_num = bp->tft_mosi,
         .miso_io_num = -1,
-        .sclk_io_num = CS_PIN_TFT_SCK,
+        .sclk_io_num = bp->tft_sck,
         .quadwp_io_num = -1,
         .quadhd_io_num = -1,
         .max_transfer_sz = CS_TFT_WIDTH * CS_TFT_HEIGHT * 2 + 16,
@@ -129,12 +133,12 @@ esp_err_t tft_init(void) {
     if (err != ESP_OK) return err;
 
     /* Hardware reset */
-    gpio_set_level(CS_PIN_TFT_RST, 0);
+    gpio_set_level(bp->tft_rst, 0);
     vTaskDelay(pdMS_TO_TICKS(20));
-    gpio_set_level(CS_PIN_TFT_RST, 1);
+    gpio_set_level(bp->tft_rst, 1);
     vTaskDelay(pdMS_TO_TICKS(120));
 
-    /* ST7735S init matching Clockstar v2 Rev2 (128x128, rotation=2, RGB order) */
+    /* ST7735S init matching detected board (Clockstar 2.0 or Artemis Watch) */
     tft_cmd(0x01); /* SWRESET */
     vTaskDelay(pdMS_TO_TICKS(150));
 
@@ -144,8 +148,8 @@ esp_err_t tft_init(void) {
     tft_cmd(0x3A); /* COLMOD: 16-bit RGB565 */
     tft_data_u8(0x05);
 
-    tft_cmd(0x36); /* MADCTL: MY|MX (rotation 2 = 180 deg) + RGB */
-    tft_data_u8(0xC0);
+    tft_cmd(0x36); /* MADCTL: board-specific rotation + RGB */
+    tft_data_u8(bp->tft_madctl);
 
     tft_cmd(0x20); /* INVOFF */
     tft_cmd(0x13); /* NORON */
@@ -224,11 +228,11 @@ void tft_draw_text(int x, int y, const char *str, uint16_t fg, uint16_t bg) {
 }
 
 void tft_flush(void) {
-    /* Clockstar v2 Rev2 ST7735S (128x160 GRAM, 128x128 panel, rotated 180 deg):
-     * x=[0..127], y=[32..159] (160 - 128 = 32 row offset). */
-    const uint8_t y_off = 32;
-    uint8_t caset[4] = { 0x00, 0x00, 0x00, CS_TFT_WIDTH - 1 };
-    uint8_t raset[4] = { 0x00, y_off, 0x00, y_off + CS_TFT_HEIGHT - 1 };
+    const board_pins_t *bp = board_get_pins();
+    uint8_t x_off = bp->tft_x_off;
+    uint8_t y_off = bp->tft_y_off;
+    uint8_t caset[4] = { 0x00, x_off, 0x00, (uint8_t)(x_off + CS_TFT_WIDTH - 1) };
+    uint8_t raset[4] = { 0x00, y_off, 0x00, (uint8_t)(y_off + CS_TFT_HEIGHT - 1) };
     tft_cmd(0x2A);
     tft_data(caset, 4);
     tft_cmd(0x2B);

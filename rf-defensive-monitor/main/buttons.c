@@ -4,12 +4,7 @@
 #include "driver/gpio.h"
 #include "esp_timer.h"
 
-static const int s_pins[4] = {
-    CS_PIN_BTN_UP,
-    CS_PIN_BTN_DOWN,
-    CS_PIN_BTN_SELECT,
-    CS_PIN_BTN_ALT,
-};
+static int s_pins[4];
 static const button_id_t s_ids[4] = {
     BTN_UP,
     BTN_DOWN,
@@ -21,11 +16,17 @@ static bool s_prev[4] = { false, false, false, false };
 static int64_t s_last_ms[4] = { 0, 0, 0, 0 };
 
 esp_err_t buttons_init(void) {
+    const board_pins_t *bp = board_get_pins();
+    s_pins[0] = bp->btn_up;
+    s_pins[1] = bp->btn_down;
+    s_pins[2] = bp->btn_select;
+    s_pins[3] = bp->btn_alt;
+
     gpio_config_t btn_cfg = {
-        .pin_bit_mask = (1ULL << CS_PIN_BTN_UP) |
-                        (1ULL << CS_PIN_BTN_DOWN) |
-                        (1ULL << CS_PIN_BTN_SELECT) |
-                        (1ULL << CS_PIN_BTN_ALT),
+        .pin_bit_mask = (1ULL << bp->btn_up) |
+                        (1ULL << bp->btn_down) |
+                        (1ULL << bp->btn_select) |
+                        (1ULL << bp->btn_alt),
         .mode = GPIO_MODE_INPUT,
         .pull_up_en = GPIO_PULLUP_DISABLE,
         .pull_down_en = GPIO_PULLDOWN_ENABLE,
@@ -35,7 +36,7 @@ esp_err_t buttons_init(void) {
     if (err != ESP_OK) return err;
 
     gpio_config_t vbus_cfg = {
-        .pin_bit_mask = (1ULL << CS_PIN_USB_VBUS),
+        .pin_bit_mask = (1ULL << bp->usb_vbus),
         .mode = GPIO_MODE_INPUT,
         .pull_up_en = GPIO_PULLUP_DISABLE,
         .pull_down_en = GPIO_PULLDOWN_DISABLE,
@@ -60,5 +61,5 @@ button_id_t buttons_poll(void) {
 }
 
 bool vbus_is_present(void) {
-    return gpio_get_level(CS_PIN_USB_VBUS) == 1;
+    return gpio_get_level(board_get_pins()->usb_vbus) == 1;
 }

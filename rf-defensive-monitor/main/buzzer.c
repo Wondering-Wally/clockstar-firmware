@@ -18,7 +18,7 @@ void buzzer_init(void) {
     ledc_timer_config(&tcfg);
 
     ledc_channel_config_t ccfg = {
-        .gpio_num = CS_PIN_BUZZ,
+        .gpio_num = board_get_pins()->buzz,
         .speed_mode = LEDC_LOW_SPEED_MODE,
         .channel = LEDC_CHANNEL_0,
         .intr_type = LEDC_INTR_DISABLE,
