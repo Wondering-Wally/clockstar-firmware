@@ -302,9 +302,9 @@ static void render_nrf_sniffer(const usb_dev_info_t *dev, const nrf_sniffer_stat
     tft_draw_string(6, 60, buf, COL_TEXT, COL_BG);
     snprintf(buf, sizeof(buf), "Ch:%-2u RSSI:%ddB", (unsigned)sn->last_channel, (int)sn->last_rssi);
     tft_draw_string(6, 72, buf, COL_TEXT, COL_BG);
-    snprintf(buf, sizeof(buf), "PCAP: %u KB", (unsigned)(pcap_bytes / 1024));
-    tft_draw_string(6, 84, buf, COL_LIME, COL_BG);
-    tft_draw_string(6, 98, "AP: Reversec-RF", COL_ACCENT, COL_BG);
+    snprintf(buf, sizeof(buf), "PCAP:%uK %s", (unsigned)(pcap_bytes / 1024), web_portal_get_password());
+    tft_draw_string(4, 84, buf, COL_LIME, COL_BG);
+    tft_draw_string(4, 98, "AP: Reversec-RF", COL_ACCENT, COL_BG);
     tft_draw_string(4, 114, "ALT:Reboot H:Off", COL_DIM, COL_BG);
     tft_flush();
 }
@@ -446,6 +446,19 @@ void app_main(void) {
             alt_hold_start_ms = 0;
         }
 
+        if (now_sec != last_tick_sec) {
+            last_tick_sec = now_sec;
+            if (s_ble_running || s_mode == SUITE_RF_MONITOR) {
+                xSemaphoreTake(s_lock, portMAX_DELAY);
+                rf_detectors_tick_1s(&s_rf, now_sec);
+                bool alert = s_rf.deauth_alert_active || s_rf.ble_spam_active || s_rf.rogue_ap_count > 0;
+                xSemaphoreGive(s_lock);
+                if (s_mode == SUITE_RF_MONITOR) {
+                    rgb_led_set(alert ? 1 : 0, alert ? 0 : 1, 0);
+                }
+            }
+        }
+
         button_id_t btn = buttons_poll();
         if (btn == BTN_ALT && !alt_armed) btn = BTN_NONE;
 
@@ -526,15 +539,6 @@ void app_main(void) {
                 rgb_led_set(0, 0, 0);
                 render_launcher(launcher_sel);
                 continue;
-            }
-
-            if (now_sec != last_tick_sec) {
-                last_tick_sec = now_sec;
-                xSemaphoreTake(s_lock, portMAX_DELAY);
-                rf_detectors_tick_1s(&s_rf, now_sec);
-                bool alert = s_rf.deauth_alert_active || s_rf.ble_spam_active || s_rf.rogue_ap_count > 0;
-                xSemaphoreGive(s_lock);
-                rgb_led_set(alert ? 1 : 0, alert ? 0 : 1, 0);
             }
 
             if (now_ms - last_draw_ms >= 350) {
