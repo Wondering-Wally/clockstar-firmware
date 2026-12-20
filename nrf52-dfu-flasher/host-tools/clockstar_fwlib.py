@@ -34,8 +34,10 @@ FWLIB_SIZE = str(0x280000)  # 2,621,440 bytes (2.5 MB)
 
 
 def cmd_stage(args):
-    src_dir = Path(args.zip_dir)
-    out_dir = Path(args.out_dir)
+    src_dir = Path(args.zip_dir).resolve()
+    out_dir = Path(args.out_dir).resolve()
+    if out_dir == src_dir or out_dir in src_dir.parents:
+        sys.exit(f"Error: out_dir ({out_dir}) must not be the same as or a parent of zip_dir ({src_dir}).")
     if out_dir.exists():
         shutil.rmtree(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -49,10 +51,14 @@ def cmd_stage(args):
                 print(f"[SKIP] {zpath.name}: no manifest.json (not a Nordic DFU zip)")
                 continue
             mf = json.loads(zf.read("manifest.json").decode("utf-8"))["manifest"]
-            entry = mf.get("application") or mf.get("softdevice_bootloader") or mf.get("softdevice")
-            if not entry:
-                print(f"[SKIP] {zpath.name}: no application entry in manifest.json")
+            image_keys = [k for k in ("application", "softdevice", "bootloader", "softdevice_bootloader") if k in mf]
+            if not image_keys:
+                print(f"[SKIP] {zpath.name}: no firmware entry in manifest.json")
                 continue
+            if len(image_keys) > 1:
+                print(f"[SKIP] {zpath.name}: multi-image DFU package ({', '.join(image_keys)}) is not supported on-watch; flash a single-image package or pre-install the SoftDevice first.")
+                continue
+            entry = mf[image_keys[0]]
 
             dat_member = entry["dat_file"]
             bin_member = entry["bin_file"]
@@ -102,7 +108,7 @@ def run_esptool(port, offset, image):
         "--chip", "esp32s3",
         "-p", port,
         "-b", "921600",
-        "write-flash",
+        "write_flash",
         offset,
         image,
     ]
