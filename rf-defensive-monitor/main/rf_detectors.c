@@ -129,16 +129,30 @@ static void record_beacon(
     }
 
     int slot = st->ap_count;
+    bool evicted_downgrade_match = false;
     if (slot >= RF_MAX_APS) {
-        /* Evict oldest unflagged entry; fall back to oldest overall only if all are flagged */
+        /* Prefer evicting oldest unflagged entry with a different SSID so we don't drop a downgrade partner */
         slot = -1;
         uint32_t oldest = UINT32_MAX;
         for (int i = 0; i < RF_MAX_APS; i++) {
-            if (!st->aps[i].flagged_rogue && st->aps[i].last_seen_sec <= oldest) {
+            if (!st->aps[i].flagged_rogue &&
+                (ssid[0] == '\0' || strcmp(st->aps[i].ssid, ssid) != 0) &&
+                st->aps[i].last_seen_sec <= oldest) {
                 oldest = st->aps[i].last_seen_sec;
                 slot = i;
             }
         }
+        /* Fall back to oldest unflagged overall */
+        if (slot < 0) {
+            oldest = UINT32_MAX;
+            for (int i = 0; i < RF_MAX_APS; i++) {
+                if (!st->aps[i].flagged_rogue && st->aps[i].last_seen_sec <= oldest) {
+                    oldest = st->aps[i].last_seen_sec;
+                    slot = i;
+                }
+            }
+        }
+        /* Fall back to oldest overall only if all entries are flagged */
         if (slot < 0) {
             slot = 0;
             oldest = st->aps[0].last_seen_sec;
@@ -148,6 +162,10 @@ static void record_beacon(
                     slot = i;
                 }
             }
+        }
+        /* If the evicted entry itself was a protected/open partner for this SSID, remember it before overwriting */
+        if (ssid[0] != '\0' && strcmp(st->aps[slot].ssid, ssid) == 0 && st->aps[slot].is_open != is_open) {
+            evicted_downgrade_match = true;
         }
     } else {
         st->ap_count++;
@@ -163,6 +181,9 @@ static void record_beacon(
     e->flagged_rogue = false;
     e->last_seen_sec = now_sec;
 
+    if (evicted_downgrade_match && e->is_open) {
+        flag_open_rogue(st, e, now_sec);
+    }
     check_downgrade(st, slot, now_sec);
 }
 

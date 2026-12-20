@@ -141,6 +141,25 @@ static void test_ap_eviction_preserves_rogue(void) {
     /* Slot 0 (flagged rogue) must still be preserved */
     assert(st.aps[0].flagged_rogue);
     assert(memcmp(st.aps[0].bssid, bssid_open, 6) == 0);
+
+    /* Full table where oldest entry is a protected AP matching an incoming open rogue */
+    rf_detectors_init(&st);
+    const uint8_t bssid_target[6] = {0xAA, 0xCC, 0x00, 0x00, 0x00, 0x00};
+    make_beacon(frame, &flen, bssid_target, "TargetCorp", true);
+    rf_detectors_on_wifi_mgmt(&st, frame, flen, -50, 1, 1);
+    for (int i = 1; i < RF_MAX_APS; i++) {
+        uint8_t bssid[6] = {0x04, 0x00, 0x00, 0x00, 0x00, (uint8_t)i};
+        char ssid[16];
+        snprintf(ssid, sizeof(ssid), "Other%02d", i);
+        make_beacon(frame, &flen, bssid, ssid, true);
+        rf_detectors_on_wifi_mgmt(&st, frame, flen, -60, 6, (uint32_t)(10 + i));
+    }
+    const uint8_t bssid_evil[6] = {0xDE, 0xAD, 0xBE, 0xEF, 0x99, 0x99};
+    make_beacon(frame, &flen, bssid_evil, "TargetCorp", false);
+    rf_detectors_on_wifi_mgmt(&st, frame, flen, -35, 1, 100);
+    assert(st.rogue_ap_count == 1);
+    assert(st.alert_count == 1);
+    assert(st.alerts[0].kind == RF_ALERT_ROGUE_AP);
     printf("[PASS] test_ap_eviction_preserves_rogue\n");
 }
 
