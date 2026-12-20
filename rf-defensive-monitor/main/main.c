@@ -64,8 +64,8 @@ static void power_off_watch(void) {
     vTaskDelay(pdMS_TO_TICKS(350));
     tft_sleep();
 
-    /* Wait for ALT release so the watch doesn't immediately re-wake */
-    for (int i = 0; i < 60 && buttons_is_held(BTN_ALT); i++) {
+    /* Wait for ALT release so high-level wakeup doesn't immediately re-wake */
+    while (buttons_is_held(BTN_ALT)) {
         vTaskDelay(pdMS_TO_TICKS(50));
     }
     vTaskDelay(pdMS_TO_TICKS(150));
