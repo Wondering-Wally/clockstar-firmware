@@ -89,6 +89,7 @@ static void power_off_watch(void) {
         vTaskDelay(pdMS_TO_TICKS(200));
     }
 
+    ble_monitor_stop();
     esp_wifi_stop();
     esp_sleep_disable_wakeup_source(ESP_SLEEP_WAKEUP_ALL);
     if (rtc_gpio_is_valid_gpio(bp->btn_alt)) {

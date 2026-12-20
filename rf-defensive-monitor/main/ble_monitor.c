@@ -76,3 +76,10 @@ esp_err_t ble_monitor_start(rf_detector_state_t *state, SemaphoreHandle_t lock) 
     nimble_port_freertos_init(nimble_host_task);
     return ESP_OK;
 }
+
+void ble_monitor_stop(void) {
+    ble_gap_disc_cancel();
+    if (nimble_port_stop() == 0) {
+        nimble_port_deinit();
+    }
+}
