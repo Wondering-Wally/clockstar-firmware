@@ -21,6 +21,7 @@
 
 esp_err_t tft_init(void);
 void tft_set_backlight(bool on);
+void tft_sleep(void);
 void tft_fill(uint16_t color);
 void tft_fill_rect(int x, int y, int w, int h, uint16_t color);
 void tft_draw_rect(int x, int y, int w, int h, uint16_t color);

@@ -98,6 +98,16 @@ void tft_set_backlight(bool on) {
     gpio_set_level(bp->tft_bl, on ? 0 : 1);
 }
 
+void tft_sleep(void) {
+    tft_set_backlight(false);
+    if (s_spi != NULL) {
+        tft_cmd(0x28); /* DISPOFF */
+        vTaskDelay(pdMS_TO_TICKS(10));
+        tft_cmd(0x10); /* SLPIN */
+        vTaskDelay(pdMS_TO_TICKS(120));
+    }
+}
+
 esp_err_t tft_init(void) {
     const board_pins_t *bp = board_get_pins();
     gpio_config_t io = {

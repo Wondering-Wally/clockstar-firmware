@@ -59,7 +59,7 @@ static void power_off_watch(void) {
     tft_draw_text(14, 56, "Powering off...", RV_LILAC, RV_BG_BLACK);
     tft_flush();
     vTaskDelay(pdMS_TO_TICKS(350));
-    tft_set_backlight(false);
+    tft_sleep();
 
     /* Wait briefly for ALT release so the watch doesn't immediately re-trigger */
     for (int i = 0; i < 40 && buttons_is_held(BTN_ALT); i++) {
