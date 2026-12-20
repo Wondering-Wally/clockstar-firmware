@@ -14,6 +14,7 @@ static httpd_handle_t s_httpd = NULL;
 static esp_netif_t *s_ap_netif = NULL;
 static bool s_running = false;
 static bool s_netif_inited = false;
+static char s_ap_pass[16] = "RV-00000000";
 
 static const char INDEX_HTML[] =
 "<!doctype html><html><head><meta charset='utf-8'>"
@@ -213,10 +214,14 @@ esp_err_t web_portal_start(web_portal_ctx_t *ctx) {
         s_ap_netif = esp_netif_create_default_wifi_ap();
     }
 
+    uint8_t mac[6] = {0};
+    esp_wifi_get_mac(WIFI_IF_AP, mac);
+    snprintf(s_ap_pass, sizeof(s_ap_pass), "RV-%02X%02X%02X%02X", mac[2], mac[3], mac[4], mac[5]);
+
     wifi_config_t ap_cfg = {0};
     strncpy((char *)ap_cfg.ap.ssid, WEB_PORTAL_SSID, sizeof(ap_cfg.ap.ssid) - 1);
     ap_cfg.ap.ssid_len = (uint8_t)strlen(WEB_PORTAL_SSID);
-    strncpy((char *)ap_cfg.ap.password, WEB_PORTAL_PASS, sizeof(ap_cfg.ap.password) - 1);
+    strncpy((char *)ap_cfg.ap.password, s_ap_pass, sizeof(ap_cfg.ap.password) - 1);
     ap_cfg.ap.channel = 6;
     ap_cfg.ap.max_connection = 4;
     ap_cfg.ap.authmode = WIFI_AUTH_WPA2_PSK;
@@ -258,4 +263,8 @@ void web_portal_stop(void) {
 
 bool web_portal_is_running(void) {
     return s_running;
+}
+
+const char *web_portal_get_password(void) {
+    return s_ap_pass;
 }

@@ -9,7 +9,6 @@
 #include "pcap_buf.h"
 
 #define WEB_PORTAL_SSID "Reversec-RF"
-#define WEB_PORTAL_PASS "reversec-rf"
 
 typedef struct {
     const char *board_name;
@@ -23,3 +22,5 @@ typedef struct {
 esp_err_t web_portal_start(web_portal_ctx_t *ctx);
 void web_portal_stop(void);
 bool web_portal_is_running(void);
+/* Returns the per-device WPA2 password derived from this watch's unique MAC. */
+const char *web_portal_get_password(void);

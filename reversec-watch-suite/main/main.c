@@ -314,7 +314,8 @@ static void render_portal_screen(uint32_t pkts, size_t bytes, int med_cnt) {
     tft_fill(COL_BG);
     draw_header("REVERSEC // AP", "WEB");
     tft_draw_string(6, 24, "SSID: Reversec-RF", COL_LIME, COL_BG);
-    tft_draw_string(6, 36, "Pass: reversec-rf", COL_TEXT, COL_BG);
+    snprintf(buf, sizeof(buf), "Pass: %s", web_portal_get_password());
+    tft_draw_string(6, 36, buf, COL_TEXT, COL_BG);
     tft_draw_string(6, 48, "URL:  192.168.4.1", COL_WHITE, COL_BG);
     snprintf(buf, sizeof(buf), "PCAP: %u (%uKB)", (unsigned)pkts, (unsigned)(bytes / 1024));
     tft_draw_string(6, 68, buf, COL_ACCENT, COL_BG);
