@@ -1,0 +1,20 @@
+idf_component_register(
+    SRCS
+        "main.c"
+        "tft_st7735.c"
+        "buttons.c"
+        "rgb_led.c"
+        "buzzer.c"
+        "rf_detectors.c"
+        "wifi_monitor.c"
+        "ble_monitor.c"
+    INCLUDE_DIRS "."
+    REQUIRES
+        driver
+        esp_wifi
+        esp_event
+        esp_netif
+        esp_timer
+        nvs_flash
+        bt
+)
