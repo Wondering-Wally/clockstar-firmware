@@ -80,6 +80,11 @@ static void power_off_watch(void) {
         vTaskDelay(pdMS_TO_TICKS(200));
     }
 
+    /* Keep active-LOW backlight OFF across deep sleep (prevents white screen) */
+    gpio_set_level(bp->tft_bl, 1);
+    gpio_hold_en(bp->tft_bl);
+    gpio_deep_sleep_hold_en();
+
     /* Deep sleep fallback (Clockstar 2.0, or Artemis while USB-powered) */
     esp_sleep_disable_wakeup_source(ESP_SLEEP_WAKEUP_ALL);
     esp_deep_sleep_start();

@@ -110,6 +110,7 @@ void tft_sleep(void) {
 
 esp_err_t tft_init(void) {
     const board_pins_t *bp = board_get_pins();
+    gpio_hold_dis(bp->tft_bl);
     gpio_config_t io = {
         .pin_bit_mask = (1ULL << bp->tft_dc) | (1ULL << bp->tft_rst) | (1ULL << bp->tft_bl),
         .mode = GPIO_MODE_OUTPUT,
