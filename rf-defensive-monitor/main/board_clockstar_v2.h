@@ -25,6 +25,7 @@ typedef struct {
     int tft_bl;
     int buzz;
     int usb_vbus;
+    int pwdn;          /* Active-LOW power-off pin (-1 if not present) */
     uint8_t tft_madctl;
     uint8_t tft_x_off;
     uint8_t tft_y_off;

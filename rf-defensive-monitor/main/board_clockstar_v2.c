@@ -23,14 +23,15 @@ static const board_pins_t s_clockstar_v2 = {
     .tft_bl     = 9,
     .buzz       = 11,
     .usb_vbus   = 36,
+    .pwdn       = -1,
     .tft_madctl = 0xC0, /* MY|MX (rotation 2 = 180 deg) */
     .tft_x_off  = 0,
     .tft_y_off  = 32,
 };
 
-/* CircuitMess Artemis Watch (ESP32-S3, PID 0x0003, Rev 2/3) */
-static const board_pins_t s_artemis_rev23 = {
-    .name       = "Artemis Watch",
+/* CircuitMess Artemis Watch (ESP32-S3, PID 0x0003, Rev 3: 128x160 GRAM, rot 3) */
+static const board_pins_t s_artemis_rev3 = {
+    .name       = "Artemis Watch R3",
     .btn_up     = 1,
     .btn_down   = 2,
     .btn_select = 3,
@@ -45,12 +46,36 @@ static const board_pins_t s_artemis_rev23 = {
     .tft_bl     = 33,
     .buzz       = 47,
     .usb_vbus   = 42,
+    .pwdn       = 37,
     .tft_madctl = 0xA0, /* MY|MV (rotation 3 = 270 deg, matching GC_Artemis-Firmware) */
-    .tft_x_off  = 0,
+    .tft_x_off  = 32,   /* memory_height(160) - panel_height(128) - offset_y(0) */
     .tft_y_off  = 0,
 };
 
-/* CircuitMess Artemis Watch (ESP32-S3, PID 0x0003, Rev 0/1) */
+/* CircuitMess Artemis Watch (ESP32-S3, PID 0x0003, Rev 2: 132x132 GRAM, rot 3) */
+static const board_pins_t s_artemis_rev2 = {
+    .name       = "Artemis Watch R2",
+    .btn_up     = 1,
+    .btn_down   = 2,
+    .btn_select = 3,
+    .btn_alt    = 21,
+    .rgb_r      = 14,
+    .rgb_g      = 12,
+    .rgb_b      = 13,
+    .tft_sck    = 36,
+    .tft_mosi   = 35,
+    .tft_dc     = 48,
+    .tft_rst    = 34,
+    .tft_bl     = 33,
+    .buzz       = 47,
+    .usb_vbus   = 42,
+    .pwdn       = 37,
+    .tft_madctl = 0xA0, /* MY|MV (rotation 3 = 270 deg, matching GC_Artemis-Firmware) */
+    .tft_x_off  = 3,    /* memory_height(132) - panel_height(128) - offset_y(1) */
+    .tft_y_off  = 2,    /* offset_x(2) */
+};
+
+/* CircuitMess Artemis Watch (ESP32-S3, PID 0x0003, Rev 0/1: 132x132 GRAM, rot 1) */
 static const board_pins_t s_artemis_rev01 = {
     .name       = "Artemis Watch R1",
     .btn_up     = 9,
@@ -67,6 +92,7 @@ static const board_pins_t s_artemis_rev01 = {
     .tft_bl     = 37,
     .buzz       = 11,
     .usb_vbus   = 47,
+    .pwdn       = 42,
     .tft_madctl = 0x60, /* MX|MV (rotation 1 = 90 deg) */
     .tft_x_off  = 1,
     .tft_y_off  = 2,
@@ -90,7 +116,13 @@ const board_pins_t *board_get_pins(void) {
     esp_efuse_read_field_blob(rev_blob, &rev, 8);
 
     if (pid == CM_PID_ARTEMIS) {
-        s_detected = (rev >= 2) ? &s_artemis_rev23 : &s_artemis_rev01;
+        if (rev >= 3) {
+            s_detected = &s_artemis_rev3;
+        } else if (rev == 2) {
+            s_detected = &s_artemis_rev2;
+        } else {
+            s_detected = &s_artemis_rev01;
+        }
     } else {
         s_detected = &s_clockstar_v2;
     }
