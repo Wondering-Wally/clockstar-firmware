@@ -4,9 +4,12 @@
 #include "freertos/task.h"
 #include "freertos/semphr.h"
 #include "driver/gpio.h"
+#include "driver/rtc_io.h"
 #include "esp_log.h"
 #include "esp_sleep.h"
+#include "esp_system.h"
 #include "esp_timer.h"
+#include "esp_wifi.h"
 #include "nvs_flash.h"
 
 #include "board_clockstar_v2.h"
@@ -61,13 +64,19 @@ static void power_off_watch(void) {
     vTaskDelay(pdMS_TO_TICKS(350));
     tft_sleep();
 
-    /* Wait briefly for ALT release so the watch doesn't immediately re-trigger */
-    for (int i = 0; i < 40 && buttons_is_held(BTN_ALT); i++) {
+    /* Wait for ALT release so the watch doesn't immediately re-wake */
+    for (int i = 0; i < 60 && buttons_is_held(BTN_ALT); i++) {
         vTaskDelay(pdMS_TO_TICKS(50));
     }
+    vTaskDelay(pdMS_TO_TICKS(150));
+
+    /* Keep active-LOW backlight OFF across sleep (prevents white screen) */
+    gpio_set_level(bp->tft_bl, 1);
+    gpio_hold_en(bp->tft_bl);
+    gpio_deep_sleep_hold_en();
 
     if (bp->pwdn >= 0) {
-        /* Artemis hardware power latch: drive PWDN LOW as output */
+        /* Artemis hardware power latch: drive PWDN LOW as output (cuts battery power) */
         gpio_set_level(bp->pwdn, 0);
         gpio_config_t pwdn_cfg = {
             .pin_bit_mask = (1ULL << bp->pwdn),
@@ -80,14 +89,21 @@ static void power_off_watch(void) {
         vTaskDelay(pdMS_TO_TICKS(200));
     }
 
-    /* Keep active-LOW backlight OFF across deep sleep (prevents white screen) */
-    gpio_set_level(bp->tft_bl, 1);
-    gpio_hold_en(bp->tft_bl);
-    gpio_deep_sleep_hold_en();
-
-    /* Deep sleep fallback (Clockstar 2.0, or Artemis while USB-powered) */
+    esp_wifi_stop();
     esp_sleep_disable_wakeup_source(ESP_SLEEP_WAKEUP_ALL);
-    esp_deep_sleep_start();
+    if (rtc_gpio_is_valid_gpio(bp->btn_alt)) {
+        /* Artemis (GPIO 21 is RTC GPIO): deep sleep with ALT press to wake while on USB */
+        rtc_gpio_pullup_dis(bp->btn_alt);
+        rtc_gpio_pulldown_en(bp->btn_alt);
+        esp_sleep_enable_ext0_wakeup(bp->btn_alt, 1);
+        esp_deep_sleep_start();
+    } else {
+        /* Clockstar 2.0 (GPIO 37 is non-RTC): light sleep with ALT press to wake */
+        gpio_wakeup_enable(bp->btn_alt, GPIO_INTR_HIGH_LEVEL);
+        esp_sleep_enable_gpio_wakeup();
+        esp_light_sleep_start();
+        esp_restart();
+    }
 }
 
 static void render_ui(const rf_detector_state_t *snap, uint8_t ch) {
@@ -235,6 +251,11 @@ void app_main(void) {
     rgb_led_set(false, false, true);
 
     ESP_LOGI(TAG, "Reversec RF Defensive Monitor running");
+
+    /* Wait for ALT release if we just woke from power-off */
+    for (int i = 0; i < 40 && buttons_is_held(BTN_ALT); i++) {
+        vTaskDelay(pdMS_TO_TICKS(25));
+    }
 
     uint32_t last_tick_sec = 0;
     uint32_t last_draw_ms = 0;

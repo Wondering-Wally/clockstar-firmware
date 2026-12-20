@@ -2,6 +2,7 @@
 #include "board_clockstar_v2.h"
 
 #include "driver/gpio.h"
+#include "driver/rtc_io.h"
 #include "esp_timer.h"
 
 static int s_pins[4];
@@ -21,6 +22,10 @@ esp_err_t buttons_init(void) {
     s_pins[1] = bp->btn_down;
     s_pins[2] = bp->btn_select;
     s_pins[3] = bp->btn_alt;
+
+    if (rtc_gpio_is_valid_gpio(bp->btn_alt)) {
+        rtc_gpio_deinit(bp->btn_alt);
+    }
 
     gpio_config_t btn_cfg = {
         .pin_bit_mask = (1ULL << bp->btn_up) |
