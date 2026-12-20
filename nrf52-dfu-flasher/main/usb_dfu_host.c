@@ -111,18 +111,16 @@ void usb_dfu_host_get_device(usb_dev_info_t *out) {
         out->pid = 0;
         return;
     }
+    xSemaphoreTake(s_lock, portMAX_DELAY);
     if (s_started) {
         uint8_t addrs[4];
         int num_devs = 0;
         if (usb_host_device_addr_list_fill(4, addrs, &num_devs) == ESP_OK && num_devs == 0) {
-            xSemaphoreTake(s_lock, portMAX_DELAY);
             s_dev.kind = USB_DEV_NONE;
             s_dev.vid = 0;
             s_dev.pid = 0;
-            xSemaphoreGive(s_lock);
         }
     }
-    xSemaphoreTake(s_lock, portMAX_DELAY);
     *out = s_dev;
     xSemaphoreGive(s_lock);
 }
