@@ -12,6 +12,7 @@
 #define RF_DEAUTH_FLOOD_THRESHOLD     8
 #define RF_BLE_SPAM_ADV_THRESHOLD    45
 #define RF_BLE_APPLE_SPAM_THRESHOLD  18
+#define RF_TRACKER_TTL_SEC           60
 
 typedef enum {
     RF_ALERT_NONE = 0,

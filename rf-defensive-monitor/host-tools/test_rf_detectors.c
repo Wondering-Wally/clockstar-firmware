@@ -108,6 +108,10 @@ static void test_ble_trackers_and_spam(void) {
     rf_detectors_tick_1s(&st, 32);
     assert(st.ble_spam_active);
     assert(st.alerts[0].kind == RF_ALERT_BLE_SPAM);
+
+    /* Departed trackers expire after RF_TRACKER_TTL_SEC */
+    rf_detectors_tick_1s(&st, 31 + RF_TRACKER_TTL_SEC + 1);
+    assert(st.tracker_count == 0);
     printf("[PASS] test_ble_trackers_and_spam\n");
 }
 

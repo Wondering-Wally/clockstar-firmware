@@ -62,6 +62,19 @@ void rf_detectors_tick_1s(rf_detector_state_t *st, uint32_t now_sec) {
     } else {
         st->ble_spam_active = false;
     }
+
+    /* Expire departed BLE trackers that have not advertised within RF_TRACKER_TTL_SEC */
+    int kept = 0;
+    for (int i = 0; i < st->tracker_count; i++) {
+        if (now_sec < st->trackers[i].last_seen_sec ||
+            (now_sec - st->trackers[i].last_seen_sec) <= RF_TRACKER_TTL_SEC) {
+            if (kept != i) {
+                st->trackers[kept] = st->trackers[i];
+            }
+            kept++;
+        }
+    }
+    st->tracker_count = kept;
 }
 
 static void flag_open_rogue(rf_detector_state_t *st, rf_ap_entry_t *e, uint32_t now_sec) {
