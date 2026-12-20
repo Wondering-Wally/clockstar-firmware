@@ -253,21 +253,24 @@ void app_main(void) {
 
     ESP_LOGI(TAG, "Reversec RF Defensive Monitor running");
 
-    /* Wait for ALT release if we just woke from power-off */
-    for (int i = 0; i < 40 && buttons_is_held(BTN_ALT); i++) {
-        vTaskDelay(pdMS_TO_TICKS(25));
-    }
-
     uint32_t last_tick_sec = 0;
     uint32_t last_draw_ms = 0;
     uint32_t alt_hold_start_ms = 0;
+    /* Require ALT release after wake so a held wake press doesn't clear or re-power-off */
+    bool alt_armed = !buttons_is_held(BTN_ALT);
 
     while (1) {
         uint64_t now_us = (uint64_t)esp_timer_get_time();
         uint32_t now_sec = (uint32_t)(now_us / 1000000ULL);
         uint32_t now_ms = (uint32_t)(now_us / 1000ULL);
 
-        if (buttons_is_held(BTN_ALT)) {
+        bool alt_held = buttons_is_held(BTN_ALT);
+        if (!alt_armed) {
+            if (!alt_held) {
+                alt_armed = true;
+            }
+            alt_hold_start_ms = 0;
+        } else if (alt_held) {
             if (alt_hold_start_ms == 0) {
                 alt_hold_start_ms = now_ms;
             } else if (now_ms - alt_hold_start_ms >= 1800) {
@@ -278,6 +281,9 @@ void app_main(void) {
         }
 
         button_id_t btn = buttons_poll();
+        if (btn == BTN_ALT && !alt_armed) {
+            btn = BTN_NONE;
+        }
         if (btn == BTN_DOWN) {
             ESP_LOGI(TAG, "Button DOWN");
             s_view = (ui_view_t)((s_view + 1) % VIEW_COUNT);
