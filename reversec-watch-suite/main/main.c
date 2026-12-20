@@ -300,10 +300,9 @@ static void render_nrf_sniffer(const usb_dev_info_t *dev, const nrf_sniffer_stat
     tft_draw_string(6, 48, buf, COL_WHITE, COL_BG);
     snprintf(buf, sizeof(buf), "Adv:%u Data:%u", (unsigned)sn->adv_packets, (unsigned)sn->data_packets);
     tft_draw_string(6, 60, buf, COL_TEXT, COL_BG);
-    snprintf(buf, sizeof(buf), "Ch:%-2u RSSI:%ddB", (unsigned)sn->last_channel, (int)sn->last_rssi);
-    tft_draw_string(6, 72, buf, COL_TEXT, COL_BG);
-    snprintf(buf, sizeof(buf), "PCAP:%uK  AP:RevRF", (unsigned)(pcap_bytes / 1024));
-    tft_draw_string(4, 84, buf, COL_LIME, COL_BG);
+    snprintf(buf, sizeof(buf), "c%-2u %ddB %uK", (unsigned)sn->last_channel, (int)sn->last_rssi, (unsigned)(pcap_bytes / 1024));
+    tft_draw_string(4, 72, buf, COL_LIME, COL_BG);
+    tft_draw_string(4, 86, "AP: Reversec-RF", COL_TEXT, COL_BG);
     snprintf(buf, sizeof(buf), "PW: %s", web_portal_get_password());
     tft_draw_string(4, 98, buf, COL_ACCENT, COL_BG);
     tft_draw_string(4, 114, "ALT:Reboot H:Off", COL_DIM, COL_BG);
