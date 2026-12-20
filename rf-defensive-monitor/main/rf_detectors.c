@@ -64,6 +64,33 @@ void rf_detectors_tick_1s(rf_detector_state_t *st, uint32_t now_sec) {
     }
 }
 
+static void flag_open_rogue(rf_detector_state_t *st, rf_ap_entry_t *e, uint32_t now_sec) {
+    if (!e->is_open || e->flagged_rogue) return;
+    e->flagged_rogue = true;
+    st->rogue_ap_count++;
+    char msg[32];
+    snprintf(msg, sizeof(msg), "ROGUE %.15s", e->ssid);
+    push_alert(st, RF_ALERT_ROGUE_AP, now_sec, msg);
+}
+
+static void check_downgrade(rf_detector_state_t *st, int idx, uint32_t now_sec) {
+    rf_ap_entry_t *cur = &st->aps[idx];
+    if (cur->ssid[0] == '\0') return;
+
+    /* Evil-twin / security-downgrade: same non-empty SSID on distinct BSSIDs
+     * where one is protected and one is OPEN — flag ONLY the OPEN candidate. */
+    for (int i = 0; i < st->ap_count; i++) {
+        if (i == idx) continue;
+        if (strcmp(st->aps[i].ssid, cur->ssid) == 0 && st->aps[i].is_open != cur->is_open) {
+            if (cur->is_open) {
+                flag_open_rogue(st, cur, now_sec);
+            } else {
+                flag_open_rogue(st, &st->aps[i], now_sec);
+            }
+        }
+    }
+}
+
 static void record_beacon(
     rf_detector_state_t *st,
     const uint8_t bssid[6],
@@ -73,31 +100,18 @@ static void record_beacon(
     bool is_open,
     uint32_t now_sec
 ) {
-    /* Update existing BSSID */
+    /* Update existing BSSID and re-check for SSID/privacy downgrade */
     for (int i = 0; i < st->ap_count; i++) {
         if (memcmp(st->aps[i].bssid, bssid, 6) == 0) {
             st->aps[i].rssi = rssi;
             st->aps[i].channel = channel;
             st->aps[i].last_seen_sec = now_sec;
-            if (ssid[0] != '\0' && st->aps[i].ssid[0] == '\0') {
+            st->aps[i].is_open = is_open;
+            if (ssid[0] != '\0') {
                 snprintf(st->aps[i].ssid, sizeof(st->aps[i].ssid), "%.32s", ssid);
             }
+            check_downgrade(st, i, now_sec);
             return;
-        }
-    }
-
-    /* Check for evil-twin / security-downgrade rogue AP:
-     * Same non-empty SSID seen on a different BSSID where one is protected and one is OPEN */
-    bool rogue = false;
-    if (ssid[0] != '\0') {
-        for (int i = 0; i < st->ap_count; i++) {
-            if (strcmp(st->aps[i].ssid, ssid) == 0 && st->aps[i].is_open != is_open) {
-                rogue = true;
-                if (!st->aps[i].flagged_rogue) {
-                    st->aps[i].flagged_rogue = true;
-                }
-                break;
-            }
         }
     }
 
@@ -123,15 +137,10 @@ static void record_beacon(
     e->channel = channel;
     e->rssi = rssi;
     e->is_open = is_open;
-    e->flagged_rogue = rogue;
+    e->flagged_rogue = false;
     e->last_seen_sec = now_sec;
 
-    if (rogue) {
-        st->rogue_ap_count++;
-        char msg[32];
-        snprintf(msg, sizeof(msg), "ROGUE %.15s", ssid);
-        push_alert(st, RF_ALERT_ROGUE_AP, now_sec, msg);
-    }
+    check_downgrade(st, slot, now_sec);
 }
 
 void rf_detectors_on_wifi_mgmt(

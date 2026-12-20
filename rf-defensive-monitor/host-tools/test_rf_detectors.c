@@ -63,6 +63,21 @@ static void test_rogue_ap_downgrade(void) {
     assert(st.rogue_ap_count == 1);
     assert(st.alert_count == 1);
     assert(st.alerts[0].kind == RF_ALERT_ROGUE_AP);
+    /* Only the OPEN AP should be flagged rogue, never the protected AP */
+    assert(!st.aps[0].flagged_rogue);
+    assert(st.aps[1].flagged_rogue);
+
+    /* Known BSSID changing SSID to impersonate a protected network as OPEN */
+    const uint8_t bssid_morph[6] = {0xDE, 0xAD, 0xBE, 0xEF, 0x00, 0x02};
+    make_beacon(frame, &flen, bssid_morph, "Guest", false);
+    rf_detectors_on_wifi_mgmt(&st, frame, flen, -40, 11, 22);
+    assert(st.rogue_ap_count == 1);
+
+    make_beacon(frame, &flen, bssid_morph, "CorpWiFi", false);
+    rf_detectors_on_wifi_mgmt(&st, frame, flen, -40, 11, 23);
+    assert(st.rogue_ap_count == 2);
+    assert(st.aps[2].flagged_rogue);
+    assert(!st.aps[0].flagged_rogue);
     printf("[PASS] test_rogue_ap_downgrade\n");
 }
 
