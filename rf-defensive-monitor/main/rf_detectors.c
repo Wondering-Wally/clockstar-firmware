@@ -117,13 +117,23 @@ static void record_beacon(
 
     int slot = st->ap_count;
     if (slot >= RF_MAX_APS) {
-        /* Evict oldest non-rogue entry */
-        slot = 0;
-        uint32_t oldest = st->aps[0].last_seen_sec;
-        for (int i = 1; i < RF_MAX_APS; i++) {
-            if (!st->aps[i].flagged_rogue && st->aps[i].last_seen_sec < oldest) {
+        /* Evict oldest unflagged entry; fall back to oldest overall only if all are flagged */
+        slot = -1;
+        uint32_t oldest = UINT32_MAX;
+        for (int i = 0; i < RF_MAX_APS; i++) {
+            if (!st->aps[i].flagged_rogue && st->aps[i].last_seen_sec <= oldest) {
                 oldest = st->aps[i].last_seen_sec;
                 slot = i;
+            }
+        }
+        if (slot < 0) {
+            slot = 0;
+            oldest = st->aps[0].last_seen_sec;
+            for (int i = 1; i < RF_MAX_APS; i++) {
+                if (st->aps[i].last_seen_sec < oldest) {
+                    oldest = st->aps[i].last_seen_sec;
+                    slot = i;
+                }
             }
         }
     } else {

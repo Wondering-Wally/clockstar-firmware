@@ -111,9 +111,39 @@ static void test_ble_trackers_and_spam(void) {
     printf("[PASS] test_ble_trackers_and_spam\n");
 }
 
+static void test_ap_eviction_preserves_rogue(void) {
+    rf_detector_state_t st;
+    rf_detectors_init(&st);
+
+    uint8_t frame[128];
+    size_t flen = 0;
+    /* Slot 0: open rogue AP with oldest timestamp (t=10), triggered by protected AP in slot 1 */
+    const uint8_t bssid_open[6] = {0xDE, 0xAD, 0x00, 0x00, 0x00, 0x00};
+    const uint8_t bssid_prot[6] = {0xAA, 0xBB, 0x00, 0x00, 0x00, 0x01};
+    make_beacon(frame, &flen, bssid_open, "Office", false);
+    rf_detectors_on_wifi_mgmt(&st, frame, flen, -40, 1, 10);
+    make_beacon(frame, &flen, bssid_prot, "Office", true);
+    rf_detectors_on_wifi_mgmt(&st, frame, flen, -45, 1, 20);
+    assert(st.aps[0].flagged_rogue);
+
+    /* Fill remaining slots + trigger one eviction */
+    for (int i = 2; i <= RF_MAX_APS; i++) {
+        uint8_t bssid[6] = {0x02, 0x00, 0x00, 0x00, 0x00, (uint8_t)i};
+        char ssid[16];
+        snprintf(ssid, sizeof(ssid), "Net%02d", i);
+        make_beacon(frame, &flen, bssid, ssid, true);
+        rf_detectors_on_wifi_mgmt(&st, frame, flen, -60, 6, (uint32_t)(20 + i));
+    }
+    /* Slot 0 (flagged rogue) must still be preserved */
+    assert(st.aps[0].flagged_rogue);
+    assert(memcmp(st.aps[0].bssid, bssid_open, 6) == 0);
+    printf("[PASS] test_ap_eviction_preserves_rogue\n");
+}
+
 int main(void) {
     test_deauth_flood();
     test_rogue_ap_downgrade();
+    test_ap_eviction_preserves_rogue();
     test_ble_trackers_and_spam();
     printf("All RF defensive monitor unit tests passed.\n");
     return 0;
