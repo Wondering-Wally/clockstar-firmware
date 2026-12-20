@@ -90,9 +90,27 @@ static void render_ui(const rf_detector_state_t *snap, uint8_t ch) {
         draw_header("// WIFI");
         snprintf(line, sizeof(line), "Ch:%02u  APs:%d", (unsigned)ch, snap->ap_count);
         tft_draw_text(4, 26, line, RV_LIME, RV_BG_BLACK);
-        int shown = (snap->ap_count < 5) ? snap->ap_count : 5;
+        /* Show up to 5 APs: flagged rogue APs first, then most recently seen */
+        int order[RF_MAX_APS];
+        int n = snap->ap_count;
+        for (int i = 0; i < n; i++) order[i] = i;
+        for (int i = 0; i < n && i < 5; i++) {
+            int best = i;
+            for (int j = i + 1; j < n; j++) {
+                const rf_ap_entry_t *a = &snap->aps[order[j]];
+                const rf_ap_entry_t *b = &snap->aps[order[best]];
+                if ((a->flagged_rogue && !b->flagged_rogue) ||
+                    (a->flagged_rogue == b->flagged_rogue && a->last_seen_sec > b->last_seen_sec)) {
+                    best = j;
+                }
+            }
+            int tmp = order[i];
+            order[i] = order[best];
+            order[best] = tmp;
+        }
+        int shown = (n < 5) ? n : 5;
         for (int i = 0; i < shown; i++) {
-            const rf_ap_entry_t *ap = &snap->aps[i];
+            const rf_ap_entry_t *ap = &snap->aps[order[i]];
             const char *name = ap->ssid[0] ? ap->ssid : "<hidden>";
             snprintf(line, sizeof(line), "%c%-11.11s %3d",
                      ap->flagged_rogue ? '!' : (ap->is_open ? 'O' : 'P'),
@@ -108,9 +126,24 @@ static void render_ui(const rf_detector_state_t *snap, uint8_t ch) {
         snprintf(line, sizeof(line), "Rate:%u/s Tot:%u",
                  (unsigned)snap->last_ble_rate, (unsigned)(snap->total_ble_adv % 100000U));
         tft_draw_text(4, 26, line, RV_LIME, RV_BG_BLACK);
-        int shown = (snap->tracker_count < 5) ? snap->tracker_count : 5;
+        /* Show up to 5 most recently seen BLE trackers */
+        int order[RF_MAX_TRACKERS];
+        int n = snap->tracker_count;
+        for (int i = 0; i < n; i++) order[i] = i;
+        for (int i = 0; i < n && i < 5; i++) {
+            int best = i;
+            for (int j = i + 1; j < n; j++) {
+                if (snap->trackers[order[j]].last_seen_sec > snap->trackers[order[best]].last_seen_sec) {
+                    best = j;
+                }
+            }
+            int tmp = order[i];
+            order[i] = order[best];
+            order[best] = tmp;
+        }
+        int shown = (n < 5) ? n : 5;
         for (int i = 0; i < shown; i++) {
-            const rf_tracker_entry_t *t = &snap->trackers[i];
+            const rf_tracker_entry_t *t = &snap->trackers[order[i]];
             snprintf(line, sizeof(line), "%-8.8s %02X:%02X %3d",
                      rf_tracker_kind_name(t->kind), t->addr[4], t->addr[5], (int)t->rssi);
             tft_draw_text(4, 40 + i * 14, line, RV_LILAC, RV_BG_BLACK);
