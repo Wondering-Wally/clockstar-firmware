@@ -29,8 +29,8 @@ import sys
 import zipfile
 from pathlib import Path
 
-FWLIB_OFFSET = "0x180000"
-FWLIB_SIZE = str(0x280000)  # 2,621,440 bytes (2.5 MB)
+FWLIB_OFFSET = "0x1F0000"
+FWLIB_SIZE = str(0x210000)  # 2,162,688 bytes (~2.06 MB, matches partitions.csv)
 
 
 def cmd_stage(args):
@@ -41,9 +41,15 @@ def cmd_stage(args):
     out_dir = raw_out.resolve()
     if out_dir == src_dir or out_dir in src_dir.parents:
         sys.exit(f"Error: out_dir ({out_dir}) must not be the same as or a parent of zip_dir ({src_dir}).")
-    if out_dir.exists():
-        shutil.rmtree(out_dir)
+    if out_dir.exists() and any(out_dir.iterdir()):
+        if not (out_dir / "manifest.txt").exists():
+            sys.exit(
+                f"Error: out_dir ({out_dir}) is non-empty and does not look like a staged fwlib "
+                f"(missing manifest.txt). Choose an empty directory to avoid deleting unrelated files."
+            )
     out_dir.mkdir(parents=True, exist_ok=True)
+    for old_f in list(out_dir.glob("*.dat")) + list(out_dir.glob("*.bin")):
+        old_f.unlink()
 
     manifest_lines = ["# display_name|dat_filename|bin_filename"]
     count = 0
