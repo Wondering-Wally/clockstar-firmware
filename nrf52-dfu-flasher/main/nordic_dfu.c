@@ -236,6 +236,9 @@ static dfu_status_t stream_object(
 
         size_t obj_sent = 0;
         while (obj_sent < obj_len) {
+            if (tp->should_cancel && tp->should_cancel(tp->ctx)) {
+                return DFU_ERR_CANCELLED;
+            }
             size_t n = obj_len - obj_sent;
             if (n > max_chunk) n = max_chunk;
             if (stream->read_at(stream->ctx, pos + obj_sent, chunk_buf, n) != (int)n) {
