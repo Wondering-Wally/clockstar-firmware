@@ -34,8 +34,11 @@ FWLIB_SIZE = str(0x280000)  # 2,621,440 bytes (2.5 MB)
 
 
 def cmd_stage(args):
+    raw_out = Path(args.out_dir)
+    if raw_out.is_symlink():
+        sys.exit(f"Error: out_dir ({raw_out}) must not be a symlink.")
     src_dir = Path(args.zip_dir).resolve()
-    out_dir = Path(args.out_dir).resolve()
+    out_dir = raw_out.resolve()
     if out_dir == src_dir or out_dir in src_dir.parents:
         sys.exit(f"Error: out_dir ({out_dir}) must not be the same as or a parent of zip_dir ({src_dir}).")
     if out_dir.exists():
