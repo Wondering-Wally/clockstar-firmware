@@ -19,6 +19,7 @@ static SemaphoreHandle_t s_lock = NULL;
 static usb_dev_info_t s_dev = { .kind = USB_DEV_NONE, .vid = 0, .pid = 0 };
 static StreamBufferHandle_t s_rx_stream = NULL;
 static cdc_acm_dev_hdl_t s_cdc_dev = NULL;
+static volatile bool s_dev_disconnected = false;
 
 static void usb_lib_task(void *arg) {
     while (1) {
@@ -61,17 +62,15 @@ static bool handle_rx(const uint8_t *data, size_t data_len, void *arg) {
 }
 
 static void handle_event(const cdc_acm_host_dev_event_data_t *event, void *user_ctx) {
+    (void)user_ctx;
     if (event->type == CDC_ACM_HOST_DEVICE_DISCONNECTED) {
         ESP_LOGI(TAG, "CDC-ACM device disconnected");
+        s_dev_disconnected = true;
         xSemaphoreTake(s_lock, portMAX_DELAY);
         s_dev.kind = USB_DEV_NONE;
         s_dev.vid = 0;
         s_dev.pid = 0;
         xSemaphoreGive(s_lock);
-        if (s_cdc_dev) {
-            cdc_acm_host_close(s_cdc_dev);
-            s_cdc_dev = NULL;
-        }
     }
 }
 
@@ -112,6 +111,17 @@ void usb_dfu_host_get_device(usb_dev_info_t *out) {
         out->pid = 0;
         return;
     }
+    if (s_started) {
+        uint8_t addrs[4];
+        int num_devs = 0;
+        if (usb_host_device_addr_list_fill(4, addrs, &num_devs) == ESP_OK && num_devs == 0) {
+            xSemaphoreTake(s_lock, portMAX_DELAY);
+            s_dev.kind = USB_DEV_NONE;
+            s_dev.vid = 0;
+            s_dev.pid = 0;
+            xSemaphoreGive(s_lock);
+        }
+    }
     xSemaphoreTake(s_lock, portMAX_DELAY);
     *out = s_dev;
     xSemaphoreGive(s_lock);
@@ -125,15 +135,16 @@ typedef struct {
 
 static int tp_write(void *ctx, const uint8_t *data, size_t len, uint32_t timeout_ms) {
     (void)ctx;
-    if (!s_cdc_dev) return -1;
+    if (!s_cdc_dev || s_dev_disconnected) return -1;
     esp_err_t err = cdc_acm_host_data_tx_blocking(s_cdc_dev, data, len, timeout_ms);
-    return (err == ESP_OK) ? (int)len : -1;
+    return (err == ESP_OK && !s_dev_disconnected) ? (int)len : -1;
 }
 
 static int tp_read(void *ctx, uint8_t *buf, size_t cap, uint32_t timeout_ms) {
     (void)ctx;
-    if (!s_rx_stream) return -1;
+    if (!s_rx_stream || s_dev_disconnected) return -1;
     size_t n = xStreamBufferReceive(s_rx_stream, buf, cap, pdMS_TO_TICKS(timeout_ms));
+    if (n == 0 && s_dev_disconnected) return -1;
     return (int)n;
 }
 
@@ -199,6 +210,7 @@ dfu_status_t usb_dfu_host_flash_package(
     }
 
     /* Open Nordic DFU CDC-ACM device */
+    s_dev_disconnected = false;
     xStreamBufferReset(s_rx_stream);
     const cdc_acm_host_device_config_t dev_cfg = {
         .connection_timeout_ms = 5000,
