@@ -14,5 +14,7 @@ typedef enum {
 esp_err_t buttons_init(void);
 /* Non-blocking poll; returns rising-edge debounced button press or BTN_NONE */
 button_id_t buttons_poll(void);
-/* Check if VBUS 5V sense pin (GPIO 36) is HIGH */
+/* Check if a specific button is currently held down */
+bool buttons_is_held(button_id_t btn);
+/* Check if VBUS 5V sense pin is HIGH */
 bool vbus_is_present(void);

@@ -5,7 +5,8 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 
-static bool s_muted = false;
+/* Start muted by default; press SELECT to toggle audible alerts */
+static bool s_muted = true;
 
 void buzzer_init(void) {
     ledc_timer_config_t tcfg = {
@@ -27,13 +28,13 @@ void buzzer_init(void) {
         .hpoint = 0,
     };
     ledc_channel_config(&ccfg);
+    ledc_stop(LEDC_LOW_SPEED_MODE, LEDC_CHANNEL_0, 0);
 }
 
 void buzzer_set_muted(bool muted) {
     s_muted = muted;
     if (muted) {
-        ledc_set_duty(LEDC_LOW_SPEED_MODE, LEDC_CHANNEL_0, 0);
-        ledc_update_duty(LEDC_LOW_SPEED_MODE, LEDC_CHANNEL_0);
+        ledc_stop(LEDC_LOW_SPEED_MODE, LEDC_CHANNEL_0, 0);
     }
 }
 
@@ -47,8 +48,7 @@ void buzzer_beep(uint32_t freq_hz, uint32_t duration_ms) {
     ledc_set_duty(LEDC_LOW_SPEED_MODE, LEDC_CHANNEL_0, 256);
     ledc_update_duty(LEDC_LOW_SPEED_MODE, LEDC_CHANNEL_0);
     vTaskDelay(pdMS_TO_TICKS(duration_ms));
-    ledc_set_duty(LEDC_LOW_SPEED_MODE, LEDC_CHANNEL_0, 0);
-    ledc_update_duty(LEDC_LOW_SPEED_MODE, LEDC_CHANNEL_0);
+    ledc_stop(LEDC_LOW_SPEED_MODE, LEDC_CHANNEL_0, 0);
 }
 
 void buzzer_alert_chirp(void) {

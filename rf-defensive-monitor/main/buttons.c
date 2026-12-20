@@ -60,6 +60,15 @@ button_id_t buttons_poll(void) {
     return BTN_NONE;
 }
 
+bool buttons_is_held(button_id_t btn) {
+    for (int i = 0; i < 4; i++) {
+        if (s_ids[i] == btn) {
+            return gpio_get_level(s_pins[i]) == 1;
+        }
+    }
+    return false;
+}
+
 bool vbus_is_present(void) {
     return gpio_get_level(board_get_pins()->usb_vbus) == 1;
 }

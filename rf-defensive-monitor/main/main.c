@@ -3,7 +3,9 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "freertos/semphr.h"
+#include "driver/gpio.h"
 #include "esp_log.h"
+#include "esp_sleep.h"
 #include "esp_timer.h"
 #include "nvs_flash.h"
 
@@ -44,8 +46,43 @@ static void draw_footer(void) {
     tft_fill_rect(0, 112, CS_TFT_WIDTH, 1, RV_SURFACE_HI);
     const char *snd = buzzer_is_muted() ? "MUTE" : "BEEP";
     char line[24];
-    snprintf(line, sizeof(line), "U/D:Tab S:%s A:Clr", snd);
+    snprintf(line, sizeof(line), "S:%s A:Clr/Off", snd);
     tft_draw_text(3, 117, line, RV_MUTED, RV_SURFACE);
+}
+
+static void power_off_watch(void) {
+    const board_pins_t *bp = board_get_pins();
+    ESP_LOGI(TAG, "Powering off %s (pwdn=%d)", bp->name, bp->pwdn);
+    buzzer_set_muted(true);
+    rgb_led_set(false, false, false);
+    draw_header("// OFF");
+    tft_draw_text(14, 56, "Powering off...", RV_LILAC, RV_BG_BLACK);
+    tft_flush();
+    vTaskDelay(pdMS_TO_TICKS(350));
+    tft_set_backlight(false);
+
+    /* Wait briefly for ALT release so the watch doesn't immediately re-trigger */
+    for (int i = 0; i < 40 && buttons_is_held(BTN_ALT); i++) {
+        vTaskDelay(pdMS_TO_TICKS(50));
+    }
+
+    if (bp->pwdn >= 0) {
+        /* Artemis hardware power latch: drive PWDN LOW as output */
+        gpio_set_level(bp->pwdn, 0);
+        gpio_config_t pwdn_cfg = {
+            .pin_bit_mask = (1ULL << bp->pwdn),
+            .mode = GPIO_MODE_OUTPUT,
+            .pull_up_en = GPIO_PULLUP_DISABLE,
+            .pull_down_en = GPIO_PULLDOWN_DISABLE,
+            .intr_type = GPIO_INTR_DISABLE,
+        };
+        gpio_config(&pwdn_cfg);
+        vTaskDelay(pdMS_TO_TICKS(200));
+    }
+
+    /* Deep sleep fallback (Clockstar 2.0, or Artemis while USB-powered) */
+    esp_sleep_disable_wakeup_source(ESP_SLEEP_WAKEUP_ALL);
+    esp_deep_sleep_start();
 }
 
 static void render_ui(const rf_detector_state_t *snap, uint8_t ch) {
@@ -196,19 +233,42 @@ void app_main(void) {
 
     uint32_t last_tick_sec = 0;
     uint32_t last_draw_ms = 0;
+    uint32_t alt_hold_start_ms = 0;
 
     while (1) {
+        uint64_t now_us = (uint64_t)esp_timer_get_time();
+        uint32_t now_sec = (uint32_t)(now_us / 1000000ULL);
+        uint32_t now_ms = (uint32_t)(now_us / 1000ULL);
+
+        if (buttons_is_held(BTN_ALT)) {
+            if (alt_hold_start_ms == 0) {
+                alt_hold_start_ms = now_ms;
+            } else if (now_ms - alt_hold_start_ms >= 1800) {
+                power_off_watch();
+            }
+        } else {
+            alt_hold_start_ms = 0;
+        }
+
         button_id_t btn = buttons_poll();
         if (btn == BTN_DOWN) {
+            ESP_LOGI(TAG, "Button DOWN");
             s_view = (ui_view_t)((s_view + 1) % VIEW_COUNT);
             last_draw_ms = 0;
         } else if (btn == BTN_UP) {
+            ESP_LOGI(TAG, "Button UP");
             s_view = (ui_view_t)((s_view + VIEW_COUNT - 1) % VIEW_COUNT);
             last_draw_ms = 0;
         } else if (btn == BTN_SELECT) {
-            buzzer_set_muted(!buzzer_is_muted());
+            bool next_muted = !buzzer_is_muted();
+            buzzer_set_muted(next_muted);
+            ESP_LOGI(TAG, "Button SELECT -> %s", next_muted ? "MUTE" : "BEEP");
+            if (!next_muted) {
+                buzzer_beep(2400, 35);
+            }
             last_draw_ms = 0;
         } else if (btn == BTN_ALT) {
+            ESP_LOGI(TAG, "Button ALT -> clear counters (hold 2s to power off)");
             xSemaphoreTake(s_rf_lock, portMAX_DELAY);
             rf_detectors_reset(&s_rf);
             s_last_chirped_seq = 0;
@@ -216,10 +276,6 @@ void app_main(void) {
             rgb_led_set(false, false, true);
             last_draw_ms = 0;
         }
-
-        uint64_t now_us = (uint64_t)esp_timer_get_time();
-        uint32_t now_sec = (uint32_t)(now_us / 1000000ULL);
-        uint32_t now_ms = (uint32_t)(now_us / 1000ULL);
 
         if (now_sec != last_tick_sec) {
             last_tick_sec = now_sec;
