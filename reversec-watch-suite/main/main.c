@@ -353,8 +353,10 @@ static void render_dfu_menu(int sel, const usb_dev_info_t *dev) {
     if (total == 0) {
         tft_draw_string(6, 36, "No FW in /fwlib", COL_AMBER, COL_BG);
     } else {
-        for (int i = 0; i < total && i < 4; i++) {
-            int y = 22 + i * 18;
+        int start = (sel >= 4) ? (sel - 3) : 0;
+        for (int row = 0; row < 4 && (start + row) < total; row++) {
+            int i = start + row;
+            int y = 22 + row * 18;
             bool act = (i == sel);
             uint16_t bg = act ? COL_ACCENT : COL_PANEL;
             tft_fill_rect(4, y, CS_TFT_WIDTH - 8, 16, bg);
@@ -485,9 +487,13 @@ void app_main(void) {
                     xTaskCreate(nrf_sniffer_task, "nrf_sniff", 4096, NULL, 6, NULL);
                     last_draw_ms = 0;
                 } else if (launcher_sel == 2) {
-                    /* iPhone Wi-Fi Portal */
+                    /* iPhone Wi-Fi Portal (+ live passive BLE healthcare audit) */
                     s_mode = SUITE_IPHONE_PORTAL;
                     s_portal_ctx.mode_name = "WebPortal";
+                    if (!s_ble_running) {
+                        ble_monitor_start(&s_rf, s_lock);
+                        s_ble_running = true;
+                    }
                     web_portal_start(&s_portal_ctx);
                     last_draw_ms = 0;
                 } else if (launcher_sel == 3) {
