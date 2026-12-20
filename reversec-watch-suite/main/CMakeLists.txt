@@ -1,0 +1,32 @@
+idf_component_register(
+    SRCS
+        "main.c"
+        "board_clockstar_v2.c"
+        "tft_st7735.c"
+        "buttons.c"
+        "rgb_led.c"
+        "buzzer.c"
+        "rf_detectors.c"
+        "wifi_monitor.c"
+        "ble_monitor.c"
+        "pcap_buf.c"
+        "nrf_sniffer.c"
+        "slip.c"
+        "nordic_dfu.c"
+        "fw_library.c"
+        "usb_dfu_host.c"
+        "web_portal.c"
+    INCLUDE_DIRS "."
+    REQUIRES
+        driver
+        efuse
+        esp_timer
+        esp_wifi
+        esp_event
+        esp_netif
+        esp_http_server
+        nvs_flash
+        spiffs
+        bt
+        usb
+)
