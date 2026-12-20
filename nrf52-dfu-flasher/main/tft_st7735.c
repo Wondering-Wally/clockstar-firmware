@@ -224,9 +224,11 @@ void tft_draw_text(int x, int y, const char *str, uint16_t fg, uint16_t bg) {
 }
 
 void tft_flush(void) {
-    /* Clockstar v2 Rev2 ST7735S window: x=[0..127], y=[0..127] (offset_x=0, offset_y=0) */
+    /* Clockstar v2 Rev2 ST7735S (128x160 GRAM, 128x128 panel, rotated 180 deg):
+     * x=[0..127], y=[32..159] (160 - 128 = 32 row offset). */
+    const uint8_t y_off = 32;
     uint8_t caset[4] = { 0x00, 0x00, 0x00, CS_TFT_WIDTH - 1 };
-    uint8_t raset[4] = { 0x00, 0x00, 0x00, CS_TFT_HEIGHT - 1 };
+    uint8_t raset[4] = { 0x00, y_off, 0x00, y_off + CS_TFT_HEIGHT - 1 };
     tft_cmd(0x2A);
     tft_data(caset, 4);
     tft_cmd(0x2B);
