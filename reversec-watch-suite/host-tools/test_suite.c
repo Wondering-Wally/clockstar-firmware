@@ -43,7 +43,7 @@ static void test_nrf_sniffer_parser(void) {
     /* Build a SLIP-framed Nordic nRF Sniffer v3 BLE event packet on ch 37, RSSI -55 dBm, CRC OK */
     uint8_t slip_pkt[] = {
         0xAB,                               /* SLIP_START */
-        0x10, 0x00,                         /* payload_len = 16 */
+        0x11, 0x00,                         /* payload_len = 17 (incl. 1B pad) */
         0x03,                               /* proto_ver = 3 */
         0x01, 0x00,                         /* counter = 1 */
         0x06,                               /* pkt_id = EVENT_V3 */
@@ -52,7 +52,8 @@ static void test_nrf_sniffer_parser(void) {
         37,                                 /* channel = 37 (adv) */
         55,                                 /* rssi mag = 55 -> -55 dBm */
         0x00, 0x00, 0x00, 0x00, 0x00, 0x00, /* event_counter + delta */
-        0xCD, 0xAC,                         /* escaped 0xAB inside PDU */
+        0x00,                               /* 1-byte v3 DMA alignment pad (stripped on export) */
+        0xCD, 0xAC,                         /* escaped 0xAB = first byte of BLE Access Address */
         0xBC                                /* SLIP_END */
     };
 
@@ -65,10 +66,12 @@ static void test_nrf_sniffer_parser(void) {
     assert(sn.last_channel == 37);
     assert(sn.last_rssi == -55);
     assert(pb.packet_count == 1);
+    /* Verify alignment byte was stripped and Access Address starts cleanly at offset 17 in DLT pkt */
+    assert(mem[24 + 16 + 17] == 0xAB);
 
     uint8_t cmd[16];
     size_t clen = nrf_sniffer_build_scan_cmd(cmd, sizeof(cmd));
-    assert(clen == 8 && cmd[0] == 0xAB && cmd[6] == 0x07 && cmd[7] == 0xBC);
+    assert(clen == 9 && cmd[0] == 0xAB && cmd[3] == 0x01 && cmd[6] == 0x07 && cmd[7] == 0x00 && cmd[8] == 0xBC);
     printf("PASS: test_nrf_sniffer_parser\n");
 }
 

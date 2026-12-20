@@ -50,13 +50,31 @@ static bool handle_frame(nrf_sniffer_state_t *st, uint64_t now_us, pcap_buf_t *p
     }
 
     if (pb) {
-        /* DLT_NORDIC_BLE (272) expects board_id (1 byte) + payload (starting at payload_len) */
+        /* DLT_NORDIC_BLE (272): board_id (1B) + 6-byte UART header + 10-byte BLE header + PDU.
+         * Nordic nRF Sniffer v3 (pkt_id 0x06) inserts a 1-byte DMA alignment pad at frame[16]
+         * before the BLE Access Address; strip it and decrement payload_len so Wireshark decodes cleanly. */
         uint8_t dlt_pkt[NRF_SNIFF_MAX_FRAME + 1];
         dlt_pkt[0] = 0x00; /* board_id */
-        size_t copy_len = st->frame_len;
-        if (copy_len > NRF_SNIFF_MAX_FRAME) copy_len = NRF_SNIFF_MAX_FRAME;
-        memcpy(dlt_pkt + 1, st->frame, copy_len);
-        pcap_buf_append(pb, now_us, dlt_pkt, (uint32_t)(copy_len + 1), (uint32_t)(copy_len + 1));
+        size_t out_len = 1;
+        if (proto_ver == 3U && pkt_id == NRF_SNIFF_PKT_EVENT_V3 && st->frame_len > 17U) {
+            memcpy(dlt_pkt + 1, st->frame, 16U);
+            uint16_t plen = (uint16_t)dlt_pkt[1] | ((uint16_t)dlt_pkt[2] << 8);
+            if (plen > 0) {
+                plen--;
+                dlt_pkt[1] = (uint8_t)(plen & 0xFFU);
+                dlt_pkt[2] = (uint8_t)((plen >> 8) & 0xFFU);
+            }
+            size_t tail = st->frame_len - 17U;
+            if (16U + tail > NRF_SNIFF_MAX_FRAME) tail = NRF_SNIFF_MAX_FRAME - 16U;
+            memcpy(dlt_pkt + 17, st->frame + 17, tail);
+            out_len = 17U + tail;
+        } else {
+            size_t copy_len = st->frame_len;
+            if (copy_len > NRF_SNIFF_MAX_FRAME) copy_len = NRF_SNIFF_MAX_FRAME;
+            memcpy(dlt_pkt + 1, st->frame, copy_len);
+            out_len = 1U + copy_len;
+        }
+        pcap_buf_append(pb, now_us, dlt_pkt, (uint32_t)out_len, (uint32_t)out_len);
     }
     return true;
 }
@@ -113,10 +131,10 @@ int nrf_sniffer_feed(
 }
 
 size_t nrf_sniffer_build_scan_cmd(uint8_t *out, size_t max_out) {
-    /* Minimal v3 REQ_SCAN_CONT packet:
-     * payload_len=0, proto_ver=3, counter=0, pkt_id=0x07 (REQ_SCAN_CONT) */
-    const uint8_t raw[6] = { 0x00, 0x00, 0x03, 0x00, 0x00, NRF_SNIFF_PKT_REQ_SCAN };
-    if (!out || max_out < 8) return 0;
+    /* Nordic nRF Sniffer REQ_SCAN_CONT uses v1 command header + 1-byte scan flags:
+     * [header_len=6, payload_len=1, proto_ver=1, counter_lo=0, counter_hi=0, pkt_id=0x07, flags=0x00] */
+    const uint8_t raw[7] = { 0x06, 0x01, 0x01, 0x00, 0x00, NRF_SNIFF_PKT_REQ_SCAN, 0x00 };
+    if (!out || max_out < 9) return 0;
     size_t pos = 0;
     out[pos++] = NRF_SNIFF_SLIP_START;
     for (size_t i = 0; i < sizeof(raw); i++) {
